@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bistrô NeoGourmet — Gestão de Restaurante & Clientes</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#18181B',
+            'accent-orange': '#F65E35',
+            'accent-orange-light': '#FFF0EB',
+            'chart-blue': '#0030D6',
+            'chart-red': '#EF4444',
+            'status-success': '#10B981',
+            'status-success-bg': '#ECFDF5',
+            'status-danger': '#EF4444',
+            'status-warning': '#F59E0B',
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+          boxShadow: {
+            pill: '0 4px 14px rgba(24, 24, 27, 0.14)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Plotly.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+
+  <style>
+    * { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .striped-bar-orange {
+      background-color: #F65E35;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.2),
+        rgba(255, 255, 255, 0.2) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toastOut {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(8px) scale(0.97); }
+    }
+    .toast-enter { animation: toastIn 0.2s ease-out forwards; }
+    .toast-exit { animation: toastOut 0.25s ease-in forwards; }
+  </style>
+</head>
+<body class="bg-[#F6F7F9] text-[#111827] min-h-screen flex antialiased">
+
+  <!-- Mini-Sidebar -->
+  <aside class="hidden md:flex flex-col items-center w-20 bg-white border-r border-[#E5E7EB] py-6 gap-6 shrink-0">
+    <div class="w-11 h-11 rounded-2xl bg-primary text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
+      NG
+    </div>
+
+    <nav class="flex flex-col gap-3 flex-1">
+      <button id="sideBtnResumo" onclick="navegarTela('resumo')" title="Resumo" class="w-11 h-11 rounded-2xl bg-primary text-white flex items-center justify-center shadow-sm relative group transition-all">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+      </button>
+
+      <button id="sideBtnClientes" onclick="navegarTela('clientes')" title="Gestão de Clientes" class="w-11 h-11 rounded-2xl text-[#6B7280] hover:bg-[#F0F1F3] hover:text-[#111827] flex items-center justify-center transition-all relative">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+        <span id="sidebarClientBadge" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-accent-orange text-white text-[10px] font-bold flex items-center justify-center">0</span>
+      </button>
+    </nav>
+  </aside>
+
+  <!-- Conteúdo Principal -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Topbar -->
+    <header class="bg-white/90 backdrop-blur border-b border-[#E5E7EB] px-4 sm:px-8 py-4 sticky top-0 z-20">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-4">
+          <div>
+            <h1 class="text-lg font-extrabold tracking-tight text-[#111827]">Bistrô NeoGourmet</h1>
+            <p class="text-xs text-[#6B7280]">Painel Executivo & Gestão de Clientes</p>
+          </div>
+
+          <!-- Navegação entre as 2 telas -->
+          <div class="flex items-center bg-[#F0F1F3] p-1 rounded-full">
+            <button id="tabResumoBtn" onclick="navegarTela('resumo')" class="flex items-center gap-1.5 px-3.5 sm:px-5 py-2 rounded-full text-xs font-bold transition-all bg-primary text-white shadow-pill">
+              Resumo
+            </button>
+            <button id="tabClientesBtn" onclick="navegarTela('clientes')" class="flex items-center gap-1.5 px-3.5 sm:px-5 py-2 rounded-full text-xs font-semibold text-[#6B7280] hover:text-[#111827] transition-all">
+              Clientes
+              <span id="tabClientesCountBadge" class="px-1.5 py-0.5 rounded-full bg-[#E5E7EB] text-[#111827] text-[10px] font-bold">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <button id="connectionPill" onclick="verificarConexaoAPI(true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] shadow-sm select-none cursor-pointer">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-[#F59E0B]"></span>
+            <span id="statusText">Verificando servidor...</span>
+          </button>
+
+          <button id="btnRecarregar" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F0F1F3] hover:bg-[#E5E7EB] text-[#111827] transition-all">
+            Recarregar
+          </button>
+
+          <button onclick="abrirModalNovoCliente()" class="px-4 py-2 rounded-full text-xs font-bold bg-accent-orange hover:opacity-95 text-white shadow-sm transition-all">
+            + Novo Cliente
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Banner Offline -->
+    <div id="offlineWarningBanner" class="hidden bg-[#FFFBEB] border-b border-[#FDE68A] px-4 sm:px-8 py-2.5 text-xs text-[#92400E]">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+        <span>Servidor FastAPI offline. Inicie <code class="font-mono font-bold">python server.py</code> para carregar gráficos em tempo real e gravar alterações no disco.</span>
+      </div>
+    </div>
+
+    <main class="flex-1 px-4 sm:px-8 py-6 max-w-7xl w-full mx-auto space-y-6">
+
+      <!-- =============================================================== -->
+      <!-- TELA 1: RESUMO                                                  -->
+      <!-- =============================================================== -->
+      <section id="viewResumo" class="space-y-6">
+
+        <!-- KPIs Principais -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <div class="text-xs font-semibold text-[#6B7280]">Faturamento Total</div>
+            <div id="resumoFaturamentoTotal" class="text-2xl font-extrabold text-[#111827] mt-2 tabular-nums">R$ 0,00</div>
+            <div class="text-[11px] text-[#6B7280] mt-2">
+              Ticket médio: <span id="resumoTicketMedio" class="font-bold text-[#111827] tabular-nums">R$ 0,00</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <div class="text-xs font-semibold text-[#6B7280]">Total de Pedidos</div>
+            <div id="resumoTotalPedidos" class="text-2xl font-extrabold text-[#111827] mt-2 tabular-nums">0</div>
+            <div class="text-[11px] text-[#6B7280] mt-2 flex flex-wrap gap-2">
+              <span id="resumoPedidosMesa">0 mesa</span> ·
+              <span id="resumoPedidosDelivery">0 delivery</span> ·
+              <span id="resumoPedidosBalcao">0 balcão</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <div class="text-xs font-semibold text-[#6B7280]">Clientes Cadastrados</div>
+            <div id="resumoTotalClientes" class="text-2xl font-extrabold text-[#111827] mt-2 tabular-nums">0</div>
+            <div class="text-[11px] text-[#6B7280] mt-2">
+              Aceitam promoções: <span id="resumoTaxaPromo" class="font-bold text-status-success tabular-nums">0%</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <div class="text-xs font-semibold text-[#6B7280]">Destaques Operacionais</div>
+            <div class="mt-2 space-y-1 text-xs">
+              <div>Unidade líder: <span id="resumoUnidadeLider" class="font-bold text-[#111827]">—</span></div>
+              <div>Canal principal: <span id="resumoCanalPredominante" class="font-bold text-[#111827]">—</span></div>
+              <div>Item campeão: <span id="resumoItemCampeao" class="font-bold text-accent-orange">—</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Gráfico Plotly: Faturamento por Unidade -->
+        <div class="bg-white rounded-3xl p-6 border border-[#E5E7EB] shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-extrabold text-[#111827]">Faturamento por Unidade</h2>
+              <p class="text-xs text-[#6B7280]">Receita total agrupada por loja (Pandas + Plotly)</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#EFF6FF] text-chart-blue">
+              GET /api/graficos/faturamento-unidade
+            </span>
+          </div>
+          <div id="graficoFaturamentoUnidade" class="w-full h-80">
+            <div class="h-full flex items-center justify-center text-xs text-[#9CA3AF]">
+              Carregando gráfico...
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Gráfico Plotly: Horário de Pico -->
+        <div class="bg-white rounded-3xl p-6 border border-[#E5E7EB] shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-extrabold text-[#111827]">Horário de Pico dos Pedidos</h2>
+              <p id="horarioPicoInfo" class="text-xs text-[#6B7280]">Carregando horário de pico...</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div id="horarioPicoKpis" class="hidden sm:flex items-center gap-2 text-xs">
+                <span class="px-3 py-1 rounded-full font-bold bg-accent-orange-light text-accent-orange tabular-nums">
+                  Pico: <span id="kpiHoraPico">—</span>
+                </span>
+                <span class="px-3 py-1 rounded-full font-bold bg-[#F0F1F3] text-[#111827] tabular-nums">
+                  <span id="kpiPedidosPico">0</span> pedidos (<span id="kpiPercentualPico">0%</span>)
+                </span>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#EFF6FF] text-chart-blue">
+                GET /api/vendas/horario-pico
+              </span>
+            </div>
+          </div>
+          <div id="graficoHorarioPico" class="w-full h-80">
+            <div class="h-full flex items-center justify-center text-xs text-[#9CA3AF]">
+              Carregando gráfico...
+            </div>
+          </div>
+        </div>
+
+        <!-- Grade de Análises Existentes -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <h3 class="text-sm font-extrabold text-[#111827] mb-3">Tipos de Atendimento</h3>
+            <div id="containerTiposPedidos" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <h3 class="text-sm font-extrabold text-[#111827] mb-3">Pedidos por Unidade</h3>
+            <div id="containerUnidades" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm">
+            <h3 class="text-sm font-extrabold text-[#111827] mb-3">Top 5 Itens do Cardápio</h3>
+            <div id="containerTopItens" class="divide-y divide-[#F3F4F6] text-xs"></div>
+          </div>
+        </div>
+
+        <!-- Card Top 10 Clientes -->
+        <div class="bg-white rounded-3xl border border-[#E5E7EB] shadow-sm overflow-hidden">
+          <div class="p-5 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-[#111827]">Top 10 Clientes</h2>
+              <p id="rankingClientesInfo" class="text-xs text-[#6B7280]">Carregando ranking...</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#EFF6FF] text-chart-blue">
+              GET /api/vendas/ranking
+            </span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#F9FAFB] text-[#6B7280] uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="py-2.5 px-4">Posição</th>
+                  <th class="py-2.5 px-4">Nome</th>
+                  <th class="py-2.5 px-4">Bairro</th>
+                  <th class="py-2.5 px-4">Pedidos</th>
+                  <th class="py-2.5 px-4">Gasto Total (R$)</th>
+                  <th class="py-2.5 px-4">Nível</th>
+                </tr>
+              </thead>
+              <tbody id="tabelaRankingClientesBody" class="divide-y divide-[#F3F4F6]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tabela de Pedidos Recentes -->
+        <div class="bg-white rounded-3xl border border-[#E5E7EB] shadow-sm overflow-hidden">
+          <div class="p-5 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-[#111827]">Pedidos Recentes</h2>
+              <p id="pedidosResumoInfo" class="text-xs text-[#6B7280]">Carregando pedidos...</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="searchPedidosResumo" type="text" placeholder="Buscar por ID, CPF, cliente ou unidade..." class="px-3.5 py-2 rounded-full border border-[#E5E7EB] text-xs w-64 focus:outline-none focus:border-primary">
+              <button onclick="exportarPedidosJSON()" class="px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F0F1F3] hover:bg-[#E5E7EB] text-[#111827]">
+                Exportar JSON
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#F9FAFB] text-[#6B7280] uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="py-3 px-4">ID</th>
+                  <th class="py-3 px-4">Cliente</th>
+                  <th class="py-3 px-4">Unidade</th>
+                  <th class="py-3 px-4">Tipo</th>
+                  <th class="py-3 px-4">Itens</th>
+                  <th class="py-3 px-4">Total</th>
+                  <th class="py-3 px-4 text-right">Data/Hora</th>
+                </tr>
+              </thead>
+              <tbody id="tabelaPedidosResumoBody" class="divide-y divide-[#F3F4F6]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TELA 2: GESTÃO DE CLIENTES                                      -->
+      <!-- =============================================================== -->
+      <section id="viewClientes" class="hidden space-y-5">
+        <div class="bg-white rounded-3xl p-5 border border-[#E5E7EB] shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-[#111827]">Gestão de Clientes</h2>
+              <span id="clientesSubheaderBadge" class="text-xs text-[#6B7280]">0 Clientes Ativos</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="limparFiltrosClientes()" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F0F1F3] hover:bg-[#E5E7EB]">
+                Limpar Filtros
+              </button>
+              <button onclick="exportarClientesJSON()" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F0F1F3] hover:bg-[#E5E7EB]">
+                Exportar JSON
+              </button>
+            </div>
+          </div>
+
+          <!-- Filtros -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <input id="clientesSearchInput" type="text" placeholder="Buscar por nome, telefone ou CPF..." class="px-3.5 py-2 rounded-xl border border-[#E5E7EB] text-xs focus:outline-none focus:border-primary lg:col-span-2">
+            <select id="filterBairro" class="px-3 py-2 rounded-xl border border-[#E5E7EB] text-xs bg-white">
+              <option value="todos">Todos os Bairros</option>
+            </select>
+            <select id="filterPromocoes" class="px-3 py-2 rounded-xl border border-[#E5E7EB] text-xs bg-white">
+              <option value="todos">Promoções: Todos</option>
+              <option value="sim">Aceita Ofertas</option>
+              <option value="nao">Sem Ofertas</option>
+            </select>
+            <select id="filterOrigem" class="px-3 py-2 rounded-xl border border-[#E5E7EB] text-xs bg-white">
+              <option value="todos">Origem: Todas</option>
+              <option value="salão">Salão</option>
+              <option value="delivery">Delivery</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="balcão">Balcão</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <label class="text-[#6B7280]">Ordenar:</label>
+              <select id="filterOrdenacao" class="px-2.5 py-1 rounded-lg border border-[#E5E7EB] bg-white">
+                <option value="recentes">Mais recentes</option>
+                <option value="nome">Nome (A-Z)</option>
+                <option value="bairro">Bairro</option>
+                <option value="pedidos">Mais pedidos</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-[#6B7280]">Por página:</label>
+              <select id="filterItensPorPagina" class="px-2.5 py-1 rounded-lg border border-[#E5E7EB] bg-white">
+                <option value="15">15</option>
+                <option value="30">30</option>
+                <option value="50">50</option>
+                <option value="todos">Todos</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabela de Clientes -->
+        <div class="bg-white rounded-3xl border border-[#E5E7EB] shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#F9FAFB] text-[#6B7280] uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="py-3 px-4 text-center"><input id="selectAllClientesCheckbox" type="checkbox" class="rounded"></th>
+                  <th class="py-3 px-4">Cliente</th>
+                  <th class="py-3 px-4">CPF</th>
+                  <th class="py-3 px-4">Telefone</th>
+                  <th class="py-3 px-4">Bairro</th>
+                  <th class="py-3 px-4">Promoções</th>
+                  <th class="py-3 px-4">Origem</th>
+                  <th class="py-3 px-4">Pedidos</th>
+                  <th class="py-3 px-4 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="clientesTableBody"></tbody>
+            </table>
+          </div>
+
+          <div id="clientesEmptyState" class="hidden py-10 text-center text-xs text-[#6B7280]">
+            Nenhum cliente encontrado para os filtros aplicados.
+          </div>
+
+          <div class="px-5 py-3 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
+            <span id="clientesCountInfo">0 clientes encontrados</span>
+            <div class="flex items-center gap-2">
+              <button id="btnPrevPage" onclick="mudarPagina(-1)" class="px-3 py-1 rounded-full bg-[#F0F1F3] hover:bg-[#E5E7EB] disabled:opacity-40">Anterior</button>
+              <span id="pageIndicator" class="font-semibold text-[#111827]">Página 1 de 1</span>
+              <button id="btnNextPage" onclick="mudarPagina(1)" class="px-3 py-1 rounded-full bg-[#F0F1F3] hover:bg-[#E5E7EB] disabled:opacity-40">Próxima</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Cadastro / Edição -->
+  <div id="modalCliente" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-200">
+    <div id="modalClienteBox" class="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl scale-95 transition-transform duration-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modalClienteTitle" class="text-base font-extrabold text-[#111827]">Cadastrar Novo Cliente</h3>
+        <button onclick="fecharModal('modalCliente')" class="text-[#6B7280] hover:text-[#111827] text-sm font-bold">✕</button>
+      </div>
+
+      <form id="formCliente" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-[#374151] mb-1">Nome</label>
+          <input id="inputNome" type="text" required class="w-full px-3 py-2 rounded-xl border border-[#E5E7EB]">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-[#374151] mb-1">CPF</label>
+          <div class="relative">
+            <input id="inputCpf" type="text" placeholder="000.000.000-00" class="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] pr-9">
+            <span id="cpfStatusIcon" class="hidden absolute right-3 top-2.5"></span>
+          </div>
+          <p id="cpfHelperText" class="text-[11px] text-[#6B7280] mt-1">Algoritmo oficial com cálculo de dígitos verificadores (metodos.py)</p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-[#374151] mb-1">Telefone</label>
+          <input id="inputTelefone" type="text" required class="w-full px-3 py-2 rounded-xl border border-[#E5E7EB]">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-[#374151] mb-1">Bairro</label>
+            <input id="inputBairro" list="bairrosDatalist" type="text" required class="w-full px-3 py-2 rounded-xl border border-[#E5E7EB]">
+            <datalist id="bairrosDatalist"></datalist>
+          </div>
+          <div>
+            <label class="block font-semibold text-[#374151] mb-1">Origem</label>
+            <select id="inputFonte" class="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white">
+              <option value="salão">Salão</option>
+              <option value="delivery">Delivery</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="balcão">Balcão</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 pt-1 cursor-pointer">
+          <input id="inputPromocoes" type="checkbox" checked class="rounded">
+          <span>Aceita receber promoções e novidades</span>
+        </label>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="fecharModal('modalCliente')" class="px-4 py-2 rounded-full bg-[#F0F1F3] font-semibold">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-full bg-primary text-white font-bold">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Exclusão -->
+  <div id="modalExclusao" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-200">
+    <div id="modalExclusaoBox" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl scale-95 transition-transform duration-200 space-y-4 text-xs">
+      <h3 class="text-base font-extrabold text-[#111827]">Confirmar Exclusão</h3>
+      <p class="text-[#6B7280]">Deseja remover <strong id="deleteClientName" class="text-[#111827]"></strong> (<span id="deleteClientCpf" class="font-mono"></span>)?</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="fecharModal('modalExclusao')" class="px-4 py-2 rounded-full bg-[#F0F1F3] font-semibold">Cancelar</button>
+        <button id="btnConfirmDelete" class="px-4 py-2 rounded-full bg-chart-red text-white font-bold">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Detalhes -->
+  <div id="modalDetalhes" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-200">
+    <div id="modalDetalhesBox" class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-xl scale-95 transition-transform duration-200 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div id="detailIniciais" class="w-10 h-10 rounded-2xl bg-[#EFF6FF] text-chart-blue font-extrabold flex items-center justify-center">CL</div>
+          <div>
+            <h3 id="detailNome" class="text-base font-extrabold text-[#111827]">Cliente</h3>
+            <span id="detailFonteBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#F0F1F3] text-[#374151]">salão</span>
+          </div>
+        </div>
+        <button onclick="fecharModal('modalDetalhes')" class="text-[#6B7280] hover:text-[#111827] text-sm font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F9FAFB] p-4 rounded-2xl">
+        <div><div class="text-[#6B7280]">CPF</div><div id="detailCpf" class="font-mono font-bold mt-0.5"></div></div>
+        <div><div class="text-[#6B7280]">Telefone</div><div id="detailTelefone" class="font-bold mt-0.5"></div></div>
+        <div><div class="text-[#6B7280]">Bairro</div><div id="detailBairro" class="font-bold mt-0.5"></div></div>
+        <div><div class="text-[#6B7280]">Cadastro</div><div id="detailCadastro" class="font-bold mt-0.5"></div></div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="detailPromocoes"></div>
+        <a id="detailWppBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-full bg-status-success text-white font-bold">Abrir WhatsApp</a>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span id="detailPedidosCountBadge" class="font-bold">0 pedidos</span>
+          <span id="detailGastoTotalAcumulado" class="font-extrabold text-accent-orange"></span>
+        </div>
+        <div class="overflow-x-auto border border-[#E5E7EB] rounded-2xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-[#F9FAFB] text-[#6B7280] uppercase text-[10px]">
+              <tr>
+                <th class="py-2 px-3">ID</th>
+                <th class="py-2 px-3">Data</th>
+                <th class="py-2 px-3">Tipo</th>
+                <th class="py-2 px-3">Unidade</th>
+                <th class="py-2 px-3">Itens</th>
+                <th class="py-2 px-3 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody id="detailPedidosTableBody" class="divide-y divide-[#F3F4F6]"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script src="app.js?v=20261130"></script>
+</body>
+</html>
