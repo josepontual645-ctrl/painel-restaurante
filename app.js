@@ -5,6 +5,9 @@
  * Integração completa de clientes.json e pedidos.json
  */
 
+const AUTH_API_BASE = 'https://restaurante-aulas-api.vercel.app';
+const AUTH_TOKEN_KEY = 'neogourmet_auth_token';
+
 // Estado Global da Aplicação
 const state = {
   telaAtiva: 'resumo', // 'resumo' ou 'clientes'
@@ -1714,13 +1717,243 @@ function mostrarToast(mensagem, tipo = 'info') {
   }, 3800);
 }
 
+// ==========================================================================
+// 10. AUTENTICAÇÃO (Login, Cadastro, Verificação de Sessão e Logout)
+// ==========================================================================
+
+let authModo = 'login'; // 'login' ou 'cadastro'
+let dashboardIniciado = false;
+
+function mostrarMensagemAuth(texto, tipo = 'erro') {
+  const msgEl = document.getElementById('authMessage');
+  if (!msgEl) return;
+
+  if (!texto) {
+    msgEl.textContent = '';
+    msgEl.className = 'hidden w-full rounded-2xl px-3.5 py-2.5 text-xs font-semibold text-center mb-4';
+    return;
+  }
+
+  const classesTipo = tipo === 'sucesso'
+    ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+    : 'bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]';
+
+  msgEl.textContent = texto;
+  msgEl.className = `w-full rounded-2xl px-3.5 py-2.5 text-xs font-semibold text-center mb-4 ${classesTipo}`;
+}
+
+function definirModoAuth(modo, mensagem = '', tipoMensagem = 'erro') {
+  authModo = modo;
+  const subtitle = document.getElementById('authSubtitle');
+  const senhaInput = document.getElementById('authSenha');
+  const submitBtn = document.getElementById('authSubmitBtn');
+  const toggleBtn = document.getElementById('authToggleBtn');
+
+  if (modo === 'cadastro') {
+    if (subtitle) subtitle.textContent = 'Crie sua conta para acessar o painel';
+    if (senhaInput) {
+      senhaInput.placeholder = 'Senha (mínimo 6 caracteres)';
+      senhaInput.setAttribute('autocomplete', 'new-password');
+    }
+    if (submitBtn) submitBtn.textContent = 'Cadastrar';
+    if (toggleBtn) toggleBtn.textContent = 'Já tenho conta';
+  } else {
+    if (subtitle) subtitle.textContent = 'Entre com seu e-mail e senha';
+    if (senhaInput) {
+      senhaInput.placeholder = 'Senha';
+      senhaInput.setAttribute('autocomplete', 'current-password');
+    }
+    if (submitBtn) submitBtn.textContent = 'Entrar';
+    if (toggleBtn) toggleBtn.textContent = 'Criar uma conta';
+  }
+
+  if (senhaInput) senhaInput.value = '';
+  mostrarMensagemAuth(mensagem, tipoMensagem);
+}
+
+function mostrarTelaAuth(mensagem = '', tipoMensagem = 'erro') {
+  const authScreen = document.getElementById('authScreen');
+  const dashboardWrapper = document.getElementById('dashboardWrapper');
+  const checking = document.getElementById('authChecking');
+  const formContainer = document.getElementById('authFormContainer');
+
+  if (dashboardWrapper) dashboardWrapper.classList.add('hidden');
+  if (authScreen) authScreen.classList.remove('hidden');
+  if (checking) checking.classList.add('hidden');
+  if (formContainer) formContainer.classList.remove('hidden');
+
+  if (mensagem) {
+    mostrarMensagemAuth(mensagem, tipoMensagem);
+  }
+}
+
+function liberarDashboard(email) {
+  const authScreen = document.getElementById('authScreen');
+  const dashboardWrapper = document.getElementById('dashboardWrapper');
+  const userEmailEl = document.getElementById('authUserEmail');
+
+  if (authScreen) authScreen.classList.add('hidden');
+  if (dashboardWrapper) dashboardWrapper.classList.remove('hidden');
+  if (userEmailEl) userEmailEl.textContent = email || '';
+
+  if (!dashboardIniciado) {
+    dashboardIniciado = true;
+    inicializarEventos();
+    carregarDadosCompletos();
+
+    // Monitora a conexão com o server.py a cada 2.5 segundos em segundo plano
+    setInterval(() => {
+      verificarConexaoAPI(false);
+    }, 2500);
+  } else {
+    redimensionarGraficosPlotly();
+  }
+}
+
+async function verificarSessaoInicial() {
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token) {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    definirModoAuth('login');
+    mostrarTelaAuth();
+    return;
+  }
+
+  const checking = document.getElementById('authChecking');
+  const formContainer = document.getElementById('authFormContainer');
+  if (checking) checking.classList.remove('hidden');
+  if (formContainer) formContainer.classList.add('hidden');
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(`${AUTH_API_BASE}/api/sessao`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {}
+
+    if (res.status === 200) {
+      liberarDashboard(data.email || '');
+      return;
+    }
+
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    definirModoAuth('login');
+    mostrarTelaAuth(
+      data.erro || 'Sessão inválida ou expirada. Faça login novamente.',
+      'erro'
+    );
+  } catch (err) {
+    definirModoAuth('login');
+    mostrarTelaAuth(
+      'Não foi possível conectar à API de autenticação. O dashboard não foi liberado.',
+      'erro'
+    );
+  }
+}
+
+async function enviarFormularioAuth(e) {
+  e.preventDefault();
+
+  const emailInput = document.getElementById('authEmail');
+  const senhaInput = document.getElementById('authSenha');
+  const submitBtn = document.getElementById('authSubmitBtn');
+
+  const email = emailInput ? emailInput.value.trim() : '';
+  const senha = senhaInput ? senhaInput.value : '';
+
+  if (!email || !senha) {
+    mostrarMensagemAuth('Preencha e-mail e senha.', 'erro');
+    return;
+  }
+
+  const textoOriginal = submitBtn ? submitBtn.textContent : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Aguarde...';
+  }
+  mostrarMensagemAuth('');
+
+  try {
+    if (authModo === 'cadastro') {
+      const res = await fetch(`${AUTH_API_BASE}/api/usuarios`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, senha })
+      });
+
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+
+      if (res.status === 201) {
+        definirModoAuth('login', 'Conta criada. Agora entre.', 'sucesso');
+        if (emailInput) emailInput.value = email;
+        return;
+      }
+
+      mostrarMensagemAuth(data.erro || 'Não foi possível criar a conta.', 'erro');
+      return;
+    }
+
+    const res = await fetch(`${AUTH_API_BASE}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, senha })
+    });
+
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {}
+
+    if (res.status === 200 && data.token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      if (senhaInput) senhaInput.value = '';
+      liberarDashboard(data.email || email);
+      return;
+    }
+
+    mostrarMensagemAuth(data.erro || 'E-mail ou senha inválidos.', 'erro');
+  } catch (err) {
+    mostrarMensagemAuth('Não foi possível conectar à API. Tente novamente.', 'erro');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = authModo === 'cadastro' ? 'Cadastrar' : 'Entrar';
+    }
+  }
+}
+
+function fazerLogout() {
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  window.location.reload();
+}
+
 // Inicialização da Aplicação
 document.addEventListener('DOMContentLoaded', () => {
-  inicializarEventos();
-  carregarDadosCompletos();
+  const authForm = document.getElementById('authForm');
+  if (authForm) {
+    authForm.setAttribute('novalidate', 'novalidate');
+    authForm.addEventListener('submit', enviarFormularioAuth);
+  }
 
-  // Monitora a conexão com o server.py a cada 2.5 segundos em segundo plano
-  setInterval(() => {
-    verificarConexaoAPI(false);
-  }, 2500);
+  const authToggleBtn = document.getElementById('authToggleBtn');
+  if (authToggleBtn) {
+    authToggleBtn.addEventListener('click', () => {
+      definirModoAuth(authModo === 'login' ? 'cadastro' : 'login');
+    });
+  }
+
+  verificarSessaoInicial();
 });
