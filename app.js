@@ -14,7 +14,7 @@ const state = {
   clientes: [],
   pedidos: [],
   isApiOnline: false,
-  apiBaseUrl: window.location.origin.includes('http') ? window.location.origin : 'http://localhost:8000',
+  apiBaseUrl: 'https://restaurante-aulas-api.vercel.app',
   
   // Filtros da tela de Gestão de Clientes
   filtrosClientes: {
@@ -195,47 +195,37 @@ function escapeHtml(str) {
 // ==========================================================================
 
 async function verificarConexaoAPI(manual = false) {
-  // Lista de portas e origens candidatas do servidor FastAPI (server.py)
-  const candidatos = [
-    'http://localhost:8000',
-    'http://127.0.0.1:8000',
-    window.location.origin
-  ];
+  const url = 'https://restaurante-aulas-api.vercel.app';
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-  for (const url of candidatos) {
-    if (!url || url === 'null' || url.startsWith('file')) continue;
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(`${url}/api/vendas/resumo`, { signal: controller.signal });
+    clearTimeout(timeoutId);
 
-      const res = await fetch(`${url}/api/estatisticas`, { signal: controller.signal });
-      clearTimeout(timeoutId);
+    if (res.ok) {
+      const estavaOffline = !state.isApiOnline;
+      state.apiBaseUrl = url;
+      state.isApiOnline = true;
+      atualizarPillConexao(true);
 
-      if (res.ok) {
-        const estavaOffline = !state.isApiOnline;
-        state.apiBaseUrl = url;
-        state.isApiOnline = true;
-        atualizarPillConexao(true);
-
-        if (manual) {
-          mostrarToast('Servidor Conectado! As alterações serão gravadas em clientes.json.', 'success');
-        }
-
-        // Se reconectou e tinha alterações locais pendentes, sincroniza com o arquivo clientes.json
-        if (estavaOffline && state.clientes.length > 0) {
-          sincronizarBaseComDiscoSilencioso();
-        }
-        return true;
+      if (manual) {
+        mostrarToast('API conectada! Dados sincronizados com o servidor.', 'success');
       }
-    } catch (err) {
-      // tenta o próximo candidato
+
+      if (estavaOffline && state.clientes.length > 0) {
+        sincronizarBaseComDiscoSilencioso();
+      }
+      return true;
     }
+  } catch (err) {
+    // API indisponível
   }
 
   state.isApiOnline = false;
   atualizarPillConexao(false);
   if (manual) {
-    mostrarToast('Servidor desconectado! Inicie "python server.py" no terminal do VS Code.', 'warning');
+    mostrarToast('API desconectada! Não foi possível conectar ao servidor.', 'warning');
   }
   return false;
 }
